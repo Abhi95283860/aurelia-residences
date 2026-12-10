@@ -1,9 +1,8 @@
 import { Elysia, t } from "elysia";
 import { cors } from "@elysiajs/cors";
-import nodemailer from "nodemailer";
-import type SMTPTransport from "nodemailer/lib/smtp-transport";
 
 const port = Number(process.env.PORT) || 4000;
+const BREVO_ENDPOINT = "https://api.brevo.com/v3/smtp/email";
 
 const allowedOrigins = Array.from(
   new Set(
@@ -23,31 +22,53 @@ function escapeHtml(value: string): string {
     .replaceAll("'", "&#39;");
 }
 
-function createSmtpTransporter() {
-  const host = process.env.SMTP_HOST;
-  const smtpPort = Number(process.env.SMTP_PORT) || 587;
-  const user = process.env.SMTP_USER;
-  const pass = process.env.SMTP_PASS;
+interface BrevoEmailParams {
+  apiKey: string;
+  senderEmail: string;
+  toEmail: string;
+  replyToEmail?: string;
+  subject: string;
+  htmlContent: string;
+}
 
-  if (!host || !user || !pass) {
-    return null;
-  }
-
-  const transportOptions: SMTPTransport.Options & { family?: 4 | 6 } = {
-    host,
-    port: smtpPort,
-    secure: Number(process.env.SMTP_PORT) === 465,
-    family: 4,
-    connectionTimeout: 10000,
-    greetingTimeout: 10000,
-    socketTimeout: 15000,
-    auth: {
-      user,
-      pass,
+async function sendBrevoEmail({
+  apiKey,
+  senderEmail,
+  toEmail,
+  replyToEmail,
+  subject,
+  htmlContent,
+}: BrevoEmailParams): Promise<void> {
+  const response = await fetch(BREVO_ENDPOINT, {
+    method: "POST",
+    headers: {
+      accept: "application/json",
+      "content-type": "application/json",
+      "api-key": apiKey,
     },
-  };
+    signal: AbortSignal.timeout(15000),
+    body: JSON.stringify({
+      sender: {
+        name: "Aurelia Residences",
+        email: senderEmail,
+      },
+      to: [{ email: toEmail }],
+      ...(replyToEmail ? { replyTo: { email: replyToEmail } } : {}),
+      subject,
+      htmlContent,
+    }),
+  });
 
-  return nodemailer.createTransport(transportOptions);
+  if (!response.ok) {
+    const errorBody = await response.text();
+    console.error(
+      `Brevo API error (${response.status}):`,
+      errorBody || response.statusText
+    );
+    throw new Error(
+      `Email delivery failed with status ${response.status}. Please try again shortly.`
+    );
+  }
 }
 
 const app = new Elysia()
@@ -62,16 +83,15 @@ const app = new Elysia()
   .post(
     "/api/book-viewing",
     async ({ body, set }) => {
-      const transporter = createSmtpTransporter();
-      const recipient =
-        process.env.RECIPIENT_EMAIL || process.env.SMTP_USER || "";
+      const apiKey = process.env.BREVO_API_KEY?.trim();
+      const recipient = process.env.RECIPIENT_EMAIL?.trim();
 
-      if (!transporter || !recipient) {
+      if (!apiKey || !recipient) {
         set.status = 500;
         return {
           success: false,
           message:
-            "Email service is not configured yet. Please set SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS, and RECIPIENT_EMAIL in backend/.env.",
+            "Email service is not configured yet. Please set BREVO_API_KEY and RECIPIENT_EMAIL in the backend environment.",
         };
       }
 
@@ -86,15 +106,14 @@ const app = new Elysia()
         body.message?.trim() || "No additional notes provided."
       );
 
-      const senderAddress = `"Aurelia Residences Concierge" <${process.env.SMTP_USER}>`;
-
       try {
-        await transporter.sendMail({
-          from: senderAddress,
-          to: recipient,
-          replyTo: body.email.trim(),
+        await sendBrevoEmail({
+          apiKey,
+          senderEmail: recipient,
+          toEmail: recipient,
+          replyToEmail: body.email.trim(),
           subject: `New Private Viewing Request — ${body.unitInfo?.trim() || "Aurelia Residences"}`,
-          html: `
+          htmlContent: `
             <div style="background:#0B0F17;color:#F8FAFC;font-family:Arial,sans-serif;padding:32px;border-radius:12px;border:1px solid #D4AF37;">
               <p style="color:#D4AF37;font-size:11px;letter-spacing:3px;text-transform:uppercase;margin:0 0 8px;">Aurelia Residences &bull; Private Sales Inquiry</p>
               <h2 style="margin:0 0 20px;font-weight:400;color:#F8FAFC;">New Viewing Request</h2>
@@ -110,11 +129,12 @@ const app = new Elysia()
           `,
         });
 
-        await transporter.sendMail({
-          from: senderAddress,
-          to: body.email.trim(),
+        await sendBrevoEmail({
+          apiKey,
+          senderEmail: recipient,
+          toEmail: body.email.trim(),
           subject: "Your Private Viewing Request — Aurelia Residences",
-          html: `
+          htmlContent: `
             <div style="background:#0B0F17;color:#F8FAFC;font-family:Arial,sans-serif;padding:36px;border-radius:12px;border:1px solid #D4AF37;">
               <p style="color:#D4AF37;font-size:11px;letter-spacing:3px;text-transform:uppercase;margin:0 0 8px;">Aurelia Residences</p>
               <h1 style="margin:0 0 12px;font-size:24px;font-weight:300;color:#F8FAFC;">Sculpted Living Above the Skyline</h1>
@@ -137,12 +157,14 @@ const app = new Elysia()
           message: "Viewing request confirmed!",
         };
       } catch (error) {
-        console.error("SMTP dispatch failed:", error);
+        console.error("Brevo email dispatch failed:", error);
         set.status = 500;
         return {
           success: false,
           message:
-            "Unable to dispatch your viewing request at the moment. Please verify SMTP settings or try again shortly.",
+            error instanceof Error
+              ? error.message
+              : "Unable to dispatch your viewing request at the moment. Please try again shortly.",
         };
       }
     },

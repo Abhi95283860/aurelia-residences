@@ -10,7 +10,7 @@
 - **Interactive Top-Down Floor View**: Architectural SVG floor plate per level displaying the central lift core, compass orientation, and color-coded available vs. reserved apartments.
 - **Detailed Apartment Blueprint**: High-contrast architectural CAD-style SVG floor plan with structural walls, doorway swing arcs, curtain-wall glazing, balcony hatching, room dimensions, and specifications panel.
 - **360° Interactive Room Tour**: Equirectangular spherical panorama viewer for *Living + Kitchen* and *Master Bedroom* with Street View-style drag rotation, room switcher tabs, and interactive architectural hotspots.
-- **Private Viewing Booking (Bun + Elysia + Nodemailer)**: Validated `/api/book-viewing` API endpoint sending formatted HTML inquiry notifications to the sales concierge and automated confirmation emails to visitors.
+- **Private Viewing Booking (Bun + Elysia + Brevo HTTPS API)**: Validated `/api/book-viewing` API endpoint sending formatted HTML inquiry notifications to the sales concierge and automated confirmation emails to visitors over HTTPS.
 
 ---
 
@@ -72,11 +72,8 @@ Open `http://localhost:3000` in your browser.
 | Variable | Description | Example |
 | --- | --- | --- |
 | `PORT` | Port the Elysia HTTP server binds to (`0.0.0.0`) | `4000` |
-| `SMTP_HOST` | Outgoing SMTP server hostname | `smtp.example.com` |
-| `SMTP_PORT` | SMTP port (`587` for STARTTLS, `465` for SSL) | `587` |
-| `SMTP_USER` | SMTP authentication username / sender address | `your_smtp_user` |
-| `SMTP_PASS` | SMTP password or app-specific password | `your_smtp_password` |
-| `RECIPIENT_EMAIL` | Sales concierge inbox receiving tour inquiries | `concierge@aureliaresidences.com` |
+| `BREVO_API_KEY` | Brevo transactional email REST API key | `your_brevo_api_key_here` |
+| `RECIPIENT_EMAIL` | Verified sender & concierge inbox receiving tour inquiries | `concierge@aureliaresidences.com` |
 | `FRONTEND_URL` | Allowed CORS origin for the deployed frontend | `http://localhost:3000` |
 
 > Never commit `.env` or `.env.local` files. Both are excluded by the root `.gitignore`.
