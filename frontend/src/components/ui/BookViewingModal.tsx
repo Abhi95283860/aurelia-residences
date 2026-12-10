@@ -62,8 +62,12 @@ export function BookViewingModal({
     setErrorMessage(null);
     setIsSubmitting(true);
 
-    const apiBaseUrl =
-      process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000";
+    const apiBaseUrl = (
+      process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000"
+    ).replace(/\/+$/, "");
+
+    const controller = new AbortController();
+    const timeoutId = window.setTimeout(() => controller.abort(), 25000);
 
     try {
       const response = await fetch(`${apiBaseUrl}/api/book-viewing`, {
@@ -71,6 +75,7 @@ export function BookViewingModal({
         headers: {
           "Content-Type": "application/json",
         },
+        signal: controller.signal,
         body: JSON.stringify({
           name: name.trim(),
           email: email.trim(),
@@ -97,12 +102,19 @@ export function BookViewingModal({
 
       setIsSuccess(true);
     } catch (err) {
-      setErrorMessage(
-        err instanceof Error
-          ? err.message
-          : "Network error while contacting the concierge server."
-      );
+      if (err instanceof DOMException && err.name === "AbortError") {
+        setErrorMessage(
+          "The request timed out while contacting the concierge server. Please try again."
+        );
+      } else {
+        setErrorMessage(
+          err instanceof Error
+            ? err.message
+            : "Network error while contacting the concierge server."
+        );
+      }
     } finally {
+      window.clearTimeout(timeoutId);
       setIsSubmitting(false);
     }
   };

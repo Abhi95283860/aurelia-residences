@@ -1,14 +1,16 @@
 import { Elysia, t } from "elysia";
 import { cors } from "@elysiajs/cors";
 import nodemailer from "nodemailer";
+import type SMTPTransport from "nodemailer/lib/smtp-transport";
 
 const port = Number(process.env.PORT) || 4000;
 
 const allowedOrigins = Array.from(
   new Set(
-    [process.env.FRONTEND_URL, "http://localhost:3000"].filter(
-      (origin): origin is string => Boolean(origin && origin.trim())
-    )
+    [
+      process.env.FRONTEND_URL?.trim().replace(/\/+$/, ""),
+      "http://localhost:3000",
+    ].filter((origin): origin is string => Boolean(origin))
   )
 );
 
@@ -31,15 +33,21 @@ function createSmtpTransporter() {
     return null;
   }
 
-  return nodemailer.createTransport({
+  const transportOptions: SMTPTransport.Options & { family?: 4 | 6 } = {
     host,
     port: smtpPort,
-    secure: smtpPort === 465,
+    secure: Number(process.env.SMTP_PORT) === 465,
+    family: 4,
+    connectionTimeout: 10000,
+    greetingTimeout: 10000,
+    socketTimeout: 15000,
     auth: {
       user,
       pass,
     },
-  });
+  };
+
+  return nodemailer.createTransport(transportOptions);
 }
 
 const app = new Elysia()
